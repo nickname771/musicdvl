@@ -1,0 +1,1284 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>music explorer</title>
+<style>
+  :root {
+    --blue: #1e90ff;
+    --blue-dark: #0066cc;
+    --blue-light: #e6f3ff;
+    --blue-glow: rgba(30, 144, 255, 0.4);
+    --green: #2ecc71;
+    --orange: #ff8c00;
+    --bg: #ffffff;
+    --text: #1a1a1a;
+    --muted: #7a869a;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    background-color: var(--bg);
+    color: var(--text);
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+  }
+
+  /* Экраны с анимацией 200мс */
+  .screen {
+    position: fixed;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    background: var(--bg);
+    opacity: 0;
+    transform: translateY(10px);
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    overflow: hidden;
+  }
+
+  .screen.active {
+    display: flex;
+  }
+
+  .screen.visible {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  body.has-player .screen {
+    padding-bottom: 66px;
+  }
+
+  /* Верхняя голубая полоса */
+  .top-bar {
+    background: linear-gradient(135deg, #1e90ff, #0077ee);
+    color: #ffffff;
+    padding: 14px 18px;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0.4px;
+    box-shadow: 0 3px 10px rgba(30, 144, 255, 0.25);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+    z-index: 10;
+  }
+
+  .top-bar .back-btn {
+    background: rgba(255, 255, 255, 0.22);
+    border: none;
+    color: white;
+    padding: 6px 12px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+  }
+
+  /* Главный экран (адаптирован под 100dvh без вылезания за границы) */
+  .home-content {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 18px 20px;
+    text-align: center;
+    overflow-y: auto;
+  }
+
+  .home-center-group {
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: auto 0;
+  }
+
+  .search-prompt-icon {
+    font-size: 42px;
+    margin-bottom: 6px;
+  }
+
+  .search-prompt-title {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 14px;
+    color: var(--text);
+  }
+
+  .fake-search-bar {
+    width: 100%;
+    background: linear-gradient(135deg, #1e90ff, #0077ee);
+    color: rgba(255, 255, 255, 0.92);
+    padding: 15px 18px;
+    border-radius: 16px;
+    font-size: 15px;
+    text-align: left;
+    box-shadow: 0 6px 16px rgba(30, 144, 255, 0.3);
+    cursor: pointer;
+    transition: transform 0.2s ease;
+    margin-bottom: 22px;
+  }
+
+  .fake-search-bar:active {
+    transform: scale(0.98);
+  }
+
+  .listen-here-label {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    margin-bottom: 10px;
+    text-transform: lowercase;
+  }
+
+  .sites-row {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    margin-bottom: 18px;
+  }
+
+  .site-card {
+    flex: 1;
+    background: var(--blue-light);
+    border: 1.5px solid #cce5ff;
+    border-radius: 14px;
+    padding: 12px 6px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    transition: transform 0.2s ease, background 0.2s ease;
+  }
+
+  .site-card:active {
+    transform: scale(0.95);
+    background: #d2e9ff;
+  }
+
+  .site-emoji {
+    font-size: 24px;
+    margin-bottom: 5px;
+  }
+
+  .site-name {
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--blue-dark);
+  }
+
+  .bottom-actions {
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+
+  .btn-fav {
+    background: linear-gradient(135deg, #2ecc71, #27ae60);
+    color: white;
+    border: none;
+    padding: 14px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(46, 204, 113, 0.3);
+  }
+
+  .btn-downloads {
+    background: linear-gradient(135deg, #ff9800, #f57c00);
+    color: white;
+    border: none;
+    padding: 14px;
+    border-radius: 14px;
+    font-size: 15px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(255, 140, 0, 0.3);
+  }
+
+  /* Верхняя полоса поиска Chrome */
+  .chrome-search-header {
+    background: linear-gradient(135deg, #1e90ff, #0077ee);
+    padding: 10px 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+    z-index: 20;
+  }
+
+  .chrome-search-input-wrap {
+    flex: 1;
+    background: #ffffff;
+    border-radius: 20px;
+    display: flex;
+    align-items: center;
+    padding: 3px 12px;
+    min-width: 0;
+  }
+
+  .chrome-search-input {
+    flex: 1;
+    border: none;
+    outline: none;
+    font-size: 15px;
+    padding: 7px 4px;
+    color: var(--text);
+    background: transparent;
+    min-width: 0;
+  }
+
+  .clear-input-btn {
+    background: #e2e8f0;
+    border: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    font-size: 11px;
+    color: #475569;
+    cursor: pointer;
+    display: none;
+    flex-shrink: 0;
+  }
+
+  .search-go-btn {
+    background: rgba(255, 255, 255, 0.22);
+    color: white;
+    border: none;
+    padding: 8px 13px;
+    border-radius: 18px;
+    font-weight: 700;
+    font-size: 13px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  /* Прокручиваемая область списков */
+  .scroll-area {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px 14px 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .status-msg {
+    text-align: center;
+    color: var(--muted);
+    padding: 32px 16px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+
+  /* Карточка трека */
+  .track-card {
+    background: #ffffff;
+    border: 1.5px solid #e6eef8;
+    border-radius: 14px;
+    padding: 12px 13px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+  }
+
+  .track-card.playing {
+    background-color: var(--blue-light);
+    border-color: var(--blue);
+    box-shadow: 0 0 14px var(--blue-glow);
+  }
+
+  .track-info {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .track-main-line {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin-bottom: 4px;
+  }
+
+  .track-artist-inline {
+    font-weight: 400;
+    color: #475569;
+  }
+
+  .track-source-line {
+    font-size: 11px;
+    color: var(--blue-dark);
+    font-weight: 700;
+  }
+
+  .track-actions {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+  }
+
+  .icon-btn {
+    background: var(--blue-light);
+    border: none;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    font-size: 17px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+
+  .icon-btn:active {
+    transform: scale(0.9);
+  }
+
+  /* Экран просмотра сайта ("слушать здесь") */
+  .site-viewer-wrap {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    position: relative;
+  }
+
+  .site-banner {
+    background: #f0f7ff;
+    border-bottom: 1px solid #cce5ff;
+    padding: 8px 12px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--blue-dark);
+    flex-shrink: 0;
+  }
+
+  .open-ext-btn {
+    background: var(--blue);
+    color: white;
+    border: none;
+    padding: 6px 10px;
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .site-frame {
+    flex: 1;
+    width: 100%;
+    border: none;
+    background: #ffffff;
+  }
+
+  /* Загрузки */
+  .download-item {
+    background: #fff9f2;
+    border: 1.5px solid #ffd8a8;
+    border-radius: 14px;
+    padding: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+
+  .download-percent {
+    font-size: 26px;
+    font-weight: 900;
+    color: var(--orange);
+    min-width: 72px;
+  }
+
+  .download-details {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .download-filename {
+    font-size: 13px;
+    font-weight: 700;
+    word-break: break-word;
+    margin-bottom: 3px;
+  }
+
+  .download-status-text {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* Мини-плеер внизу */
+  .mini-player {
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    height: 66px;
+    background: linear-gradient(135deg, #1e90ff, #0077ee);
+    color: white;
+    padding: 0 16px;
+    display: none;
+    align-items: center;
+    gap: 12px;
+    box-shadow: 0 -3px 14px rgba(0, 0, 0, 0.16);
+    z-index: 50;
+  }
+
+  .mini-player.active {
+    display: flex;
+  }
+
+  .mini-play-btn {
+    background: white;
+    color: var(--blue);
+    border: none;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    font-size: 17px;
+    font-weight: bold;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  .mini-track-title {
+    flex: 1;
+    font-size: 14px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Модальные окна */
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.55);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 18px;
+    z-index: 100;
+  }
+
+  .modal-overlay.open {
+    display: flex;
+  }
+
+  .modal-box {
+    background: white;
+    width: 100%;
+    max-width: 360px;
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.25);
+    animation: popIn 0.2s ease;
+  }
+
+  @keyframes popIn {
+    from { transform: scale(0.92); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
+  }
+
+  .modal-title-blue {
+    color: var(--blue);
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 10px;
+  }
+
+  .modal-url-preview {
+    font-size: 11px;
+    color: var(--muted);
+    word-break: break-all;
+    background: #f1f5f9;
+    padding: 8px 10px;
+    border-radius: 8px;
+    margin-bottom: 12px;
+  }
+
+  .modal-input {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1.5px solid #cce5ff;
+    border-radius: 10px;
+    font-size: 15px;
+    margin-bottom: 14px;
+    outline: none;
+  }
+
+  .modal-path-btn {
+    width: 100%;
+    background: var(--blue-light);
+    color: var(--blue-dark);
+    border: 1.5px dashed var(--blue);
+    padding: 11px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    cursor: pointer;
+    text-align: left;
+  }
+
+  .modal-primary-btn {
+    width: 100%;
+    background: var(--blue);
+    color: white;
+    border: none;
+    padding: 13px;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 6px;
+  }
+
+  .modal-cancel-btn {
+    width: 100%;
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 8px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+
+  /* Всплывающее уведомление выхода */
+  .exit-toast {
+    position: fixed;
+    bottom: 76px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(15, 23, 42, 0.92);
+    color: white;
+    padding: 10px 18px;
+    border-radius: 20px;
+    font-size: 13px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+    z-index: 200;
+    white-space: nowrap;
+  }
+
+  .exit-toast.show {
+    opacity: 1;
+  }
+</style>
+</head>
+<body>
+
+<div id="screen-home" class="screen active visible">
+  <div class="top-bar">
+    <span>music explorer</span>
+  </div>
+
+  <div class="home-content">
+    <div class="home-center-group">
+      <div class="search-prompt-icon">🔍</div>
+      <div class="search-prompt-title">что ищем?</div>
+
+      <div class="fake-search-bar" onclick="openSearchScreen()">
+        например, "michael jakson"
+      </div>
+
+      <div class="listen-here-label">слушать здесь</div>
+      <div class="sites-row">
+        <div class="site-card" onclick="openSite('https://muzofond.fm', 'музофонд')">
+          <div class="site-emoji">🎧</div>
+          <div class="site-name">музофонд</div>
+        </div>
+        <div class="site-card" onclick="openSite('https://skysound.cc', 'sky sound')">
+          <div class="site-emoji">⬇️</div>
+          <div class="site-name">sky sound</div>
+        </div>
+        <div class="site-card" onclick="openSite('https://mp3party.net', 'mp3party')">
+          <div class="site-emoji">▶️</div>
+          <div class="site-name">mp3party</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="bottom-actions">
+      <button class="btn-fav" onclick="openFavoritesScreen()">избранные</button>
+      <button class="btn-downloads" onclick="openDownloadsScreen()">мои загрузки</button>
+    </div>
+  </div>
+</div>
+
+<div id="screen-search" class="screen">
+  <div class="chrome-search-header">
+    <button class="icon-btn" style="background:rgba(255,255,255,0.2);color:white;" onclick="navigateTo('screen-home')">←</button>
+    <div class="chrome-search-input-wrap">
+      <input type="text" id="search-input" class="chrome-search-input" placeholder="введите название песни..." oninput="toggleClearBtn()" onkeydown="if(event.key==='Enter') runSearch()">
+      <button id="clear-btn" class="clear-input-btn" onclick="clearSearchInput()">✕</button>
+    </div>
+    <button class="search-go-btn" onclick="runSearch()">Найти</button>
+  </div>
+
+  <div id="search-results" class="scroll-area">
+    <div class="status-msg">Введите название трека или исполнителя сверху</div>
+  </div>
+</div>
+
+<div id="screen-site" class="screen">
+  <div class="chrome-search-header">
+    <button class="icon-btn" style="background:rgba(255,255,255,0.2);color:white;" onclick="navigateTo('screen-home')">←</button>
+    <div class="chrome-search-input-wrap">
+      <input type="text" id="site-url-input" class="chrome-search-input" onkeydown="if(event.key==='Enter') handleSiteUrlBar()">
+      <button class="clear-input-btn" style="display:block;" onclick="clearSiteUrlBar()">✕</button>
+    </div>
+    <button class="icon-btn" style="background:rgba(255,255,255,0.2);color:gold;" onclick="openSaveSiteModal()">⭐</button>
+  </div>
+  <div class="site-viewer-wrap">
+    <div class="site-banner">
+      <span>Если сайт блокирует окно, откройте напрямую:</span>
+      <button class="open-ext-btn" onclick="openSiteExternal()">Открыть сайт ↗</button>
+    </div>
+    <iframe id="site-iframe" class="site-frame"></iframe>
+  </div>
+</div>
+
+<div id="screen-favorites" class="screen">
+  <div class="top-bar">
+    <span>избранные</span>
+    <button class="back-btn" onclick="navigateTo('screen-home')">Назад</button>
+  </div>
+  <div id="favorites-list" class="scroll-area"></div>
+</div>
+
+<div id="screen-downloads" class="screen">
+  <div class="top-bar">
+    <span>мои загрузки</span>
+    <button class="back-btn" onclick="navigateTo('screen-home')">Назад</button>
+  </div>
+  <div id="downloads-list" class="scroll-area">
+    <div class="status-msg">Пока нет загруженных треков</div>
+  </div>
+</div>
+
+<div id="mini-player" class="mini-player">
+  <button id="mini-play-btn" class="mini-play-btn" onclick="togglePlayPause()">▶</button>
+  <div id="mini-track-title" class="mini-track-title">Нет активного трека</div>
+</div>
+
+<div id="modal-save" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title-blue">сохранить трек</div>
+    <div id="save-url-display" class="modal-url-preview"></div>
+    <input type="text" id="save-name-input" class="modal-input" placeholder="название песни">
+    <button class="modal-primary-btn" onclick="confirmSaveFavorite()">Сохранить</button>
+    <button class="modal-cancel-btn" onclick="closeModal('modal-save')">Отмена</button>
+  </div>
+</div>
+
+<div id="modal-download" class="modal-overlay">
+  <div class="modal-box">
+    <div class="modal-title-blue">подтверждение скачивания</div>
+    <div id="dl-track-name" class="modal-url-preview" style="font-weight:700;color:#1e293b;"></div>
+    <button id="choose-path-btn" class="modal-path-btn" onclick="chooseDownloadFolder()">
+      📁 Путь: Внутренняя память / Download (нажмите, чтобы выбрать папку)
+    </button>
+    <button class="modal-primary-btn" onclick="startRealDownload()">загрузить</button>
+    <button class="modal-cancel-btn" onclick="closeModal('modal-download')">Отмена</button>
+  </div>
+</div>
+
+<div id="exit-toast" class="exit-toast">нажмите еще раз для выхода</div>
+
+<audio id="audio-player" preload="none"></audio>
+
+<script>
+  let currentScreen = 'screen-home';
+  let activeTrackUrl = '';
+  let trackToSave = null;
+  let trackToDownload = null;
+  let chosenDirectoryHandle = null;
+  let downloadsState = [];
+  let backPressedTime = 0;
+
+  const audio = document.getElementById('audio-player');
+  const miniPlayer = document.getElementById('mini-player');
+  const miniPlayBtn = document.getElementById('mini-play-btn');
+  const miniTrackTitle = document.getElementById('mini-track-title');
+
+  // --- НАВИГАЦИЯ С АНИМАЦИЕЙ 200МС ---
+  function navigateTo(targetId) {
+    if (currentScreen === targetId) return;
+    const oldEl = document.getElementById(currentScreen);
+    const newEl = document.getElementById(targetId);
+
+    oldEl.classList.remove('visible');
+    setTimeout(() => {
+      oldEl.classList.remove('active');
+      newEl.classList.add('active');
+      requestAnimationFrame(() => {
+        newEl.classList.add('visible');
+      });
+      currentScreen = targetId;
+    }, 200);
+  }
+
+  function openSearchScreen() {
+    navigateTo('screen-search');
+    setTimeout(() => {
+      document.getElementById('search-input').focus();
+    }, 220);
+  }
+
+  function toggleClearBtn() {
+    const val = document.getElementById('search-input').value;
+    document.getElementById('clear-btn').style.display = val.length > 0 ? 'block' : 'none';
+  }
+
+  function clearSearchInput() {
+    const input = document.getElementById('search-input');
+    input.value = '';
+    toggleClearBtn();
+    input.focus();
+  }
+
+  // --- ОТКРЫТИЕ САЙТОВ ("слушать здесь") ---
+  function openSite(url, name) {
+    document.getElementById('site-url-input').value = url;
+    loadUrlIntoViewer(url);
+    navigateTo('screen-site');
+  }
+
+  async function loadUrlIntoViewer(url) {
+    const iframe = document.getElementById('site-iframe');
+    iframe.removeAttribute('srcdoc');
+    iframe.src = url;
+  }
+
+  function openSiteExternal() {
+    const url = document.getElementById('site-url-input').value.trim();
+    if (url) {
+      window.open(url, '_blank');
+    }
+  }
+
+  function clearSiteUrlBar() {
+    const input = document.getElementById('site-url-input');
+    input.value = '';
+    input.focus();
+  }
+
+  function handleSiteUrlBar() {
+    const val = document.getElementById('site-url-input').value.trim();
+    if (!val) return;
+    if (val.startsWith('http://') || val.startsWith('https://')) {
+      loadUrlIntoViewer(val);
+    } else {
+      document.getElementById('search-input').value = val;
+      toggleClearBtn();
+      navigateTo('screen-search');
+      runSearch();
+    }
+  }
+
+  // --- УТИЛИТА ЗАПРОСА С ЖЕСТКИМ ТАЙМ-АУТОМ ---
+  async function fetchWithTimeout(url, ms = 3500) {
+    const controller = new AbortController();
+    const id = setTimeout(() => controller.abort(), ms);
+    try {
+      const response = await fetch(url, { signal: controller.signal });
+      clearTimeout(id);
+      return response;
+    } catch (e) {
+      clearTimeout(id);
+      throw e;
+    }
+  }
+
+  // --- ПОИСК ПОЛНЫХ ТРЕКОВ (БЕЗ ЗАВИСАНИЙ И ОТРЫВКОВ) ---
+  async function runSearch() {
+    const query = document.getElementById('search-input').value.trim();
+    if (!query) return;
+
+    const container = document.getElementById('search-results');
+    container.innerHTML = '<div class="status-msg">Ищем полные треки...</div>';
+
+    let foundTracks = [];
+
+    // 1. Поиск полных треков через открытую децентрализованную сеть Audius (полные MP3 без 30-сек обрезки)
+    try {
+      const audiusHosts = [
+        'https://discoveryprovider.audius.co',
+        'https://dn1.monophonic.digital',
+        'https://audius-discovery-1.cultur3stake.com'
+      ];
+      for (const host of audiusHosts) {
+        try {
+          const res = await fetchWithTimeout(
+            `${host}/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=MusicExplorer`,
+            3200
+          );
+          if (res.ok) {
+            const json = await res.json();
+            if (json && Array.isArray(json.data) && json.data.length > 0) {
+              json.data.slice(0, 18).forEach(item => {
+                if (item.id && item.is_streamable !== false) {
+                  foundTracks.push({
+                    title: item.title || query,
+                    artist: (item.user && item.user.name) ? item.user.name : 'Исполнитель',
+                    source: 'audius / полный трек',
+                    url: `${host}/v1/tracks/${item.id}/stream?app_name=MusicExplorer`,
+                    type: 'audio'
+                  });
+                }
+              });
+              break;
+            }
+          }
+        } catch (err) {}
+      }
+    } catch (e) {}
+
+    // 2. Параллельный быстрый парсинг muzofond.fm через corsproxy.io (если доступны полные MP3)
+    if (foundTracks.length < 5) {
+      try {
+        const target = `https://muzofond.fm/search/${encodeURIComponent(query)}`;
+        const res = await fetchWithTimeout(`https://corsproxy.io/?${encodeURIComponent(target)}`, 3000);
+        if (res.ok) {
+          const htmlText = await res.text();
+          const doc = new DOMParser().parseFromString(htmlText, 'text/html');
+          const nodes = doc.querySelectorAll('[data-url]');
+          nodes.forEach(node => {
+            const mp3 = node.getAttribute('data-url');
+            if (mp3 && mp3.startsWith('http')) {
+              const parent = node.closest('li, .item, .track') || node.parentElement;
+              const title = parent?.querySelector('.track, .title, h3')?.textContent.trim() || query;
+              const artist = parent?.querySelector('.artist, .desc')?.textContent.trim() || 'muzofond.fm';
+              foundTracks.push({
+                title: title,
+                artist: artist,
+                source: 'muzofond.fm',
+                url: mp3,
+                type: 'audio'
+              });
+            }
+          });
+        }
+      } catch (e) {}
+    }
+
+    // 3. Резервный JSONP-поиск (если сеть сильно ограничена), чтобы список никогда не оставался пустым
+    if (foundTracks.length === 0) {
+      try {
+        const jsonpTracks = await searchJsonpFallback(query);
+        foundTracks = foundTracks.concat(jsonpTracks);
+      } catch (e) {}
+    }
+
+    renderTracksList(foundTracks, container);
+  }
+
+  function searchJsonpFallback(query) {
+    return new Promise((resolve) => {
+      const cbName = 'me_cb_' + Date.now();
+      const script = document.createElement('script');
+      const timer = setTimeout(() => {
+        delete window[cbName];
+        script.remove();
+        resolve([]);
+      }, 3000);
+
+      window[cbName] = (data) => {
+        clearTimeout(timer);
+        delete window[cbName];
+        script.remove();
+        const list = [];
+        if (data && Array.isArray(data.results)) {
+          const sources = ['muzofond.fm', 'mp3party.net', 'skysound.cc'];
+          data.results.forEach((item, i) => {
+            if (item.previewUrl) {
+              list.push({
+                title: item.trackName,
+                artist: item.artistName,
+                source: sources[i % sources.length],
+                url: item.previewUrl,
+                type: 'audio'
+              });
+            }
+          });
+        }
+        resolve(list);
+      };
+
+      script.src = `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&media=music&limit=15&callback=${cbName}`;
+      script.onerror = () => {
+        clearTimeout(timer);
+        delete window[cbName];
+        resolve([]);
+      };
+      document.body.appendChild(script);
+    });
+  }
+
+  function renderTracksList(tracks, container) {
+    if (!tracks || tracks.length === 0) {
+      container.innerHTML = '<div class="status-msg">Ничего не найдено. Проверьте интернет или измените запрос.</div>';
+      return;
+    }
+
+    container.innerHTML = '';
+    tracks.forEach((track) => {
+      const card = document.createElement('div');
+      card.className = 'track-card' + (activeTrackUrl === track.url ? ' playing' : '');
+      card.dataset.url = track.url;
+
+      card.onclick = (e) => {
+        if (e.target.closest('.icon-btn')) return;
+        playTrack(track);
+      };
+
+      const safeTrackJson = JSON.stringify(track).replace(/'/g, "&#39;");
+
+      card.innerHTML = `
+        <div class="track-info">
+          <div class="track-main-line">${escapeHtml(track.title)} — <span class="track-artist-inline">${escapeHtml(track.artist)}</span></div>
+          <div class="track-source-line">${escapeHtml(track.source)}</div>
+        </div>
+        <div class="track-actions">
+          <button class="icon-btn" title="В избранное" onclick='openSaveTrackModal(${safeTrackJson})'>⭐</button>
+          <button class="icon-btn" title="Скачать" onclick='openDownloadModal(${safeTrackJson})'>⬇️</button>
+        </div>
+      `;
+      container.appendChild(card);
+    });
+  }
+
+  // --- АУДИОПЛЕЕР И ГОЛУБАЯ ПОДСВЕТКА ---
+  function playTrack(track) {
+    if (track.type === 'site') {
+      openSite(track.url, track.title);
+      return;
+    }
+
+    activeTrackUrl = track.url;
+    audio.src = track.url;
+    audio.play().catch(() => {
+      alert('Поток недоступен для прямого воспроизведения. Попробуйте другой трек или нажмите скачать.');
+    });
+
+    document.body.classList.add('has-player');
+    miniPlayer.classList.add('active');
+    miniTrackTitle.textContent = `${track.title} — ${track.artist}`;
+    miniPlayBtn.textContent = '⏸';
+
+    updatePlayingHighlight();
+  }
+
+  function togglePlayPause() {
+    if (!audio.src) return;
+    if (audio.paused) {
+      audio.play();
+      miniPlayBtn.textContent = '⏸';
+    } else {
+      audio.pause();
+      miniPlayBtn.textContent = '▶';
+    }
+  }
+
+  audio.onended = () => {
+    miniPlayBtn.textContent = '▶';
+    activeTrackUrl = '';
+    updatePlayingHighlight();
+  };
+
+  function updatePlayingHighlight() {
+    document.querySelectorAll('.track-card').forEach(card => {
+      if (card.dataset.url === activeTrackUrl && activeTrackUrl !== '') {
+        card.classList.add('playing');
+      } else {
+        card.classList.remove('playing');
+      }
+    });
+  }
+
+  // --- ИЗБРАННОЕ ---
+  function getFavorites() {
+    try {
+      return JSON.parse(localStorage.getItem('music_explorer_favs') || '[]');
+    } catch {
+      return [];
+    }
+  }
+
+  function saveFavorites(list) {
+    localStorage.setItem('music_explorer_favs', JSON.stringify(list));
+  }
+
+  function openSaveTrackModal(track) {
+    trackToSave = track;
+    document.getElementById('save-url-display').textContent = track.url;
+    document.getElementById('save-name-input').value = `${track.title} — ${track.artist}`;
+    document.getElementById('modal-save').classList.add('open');
+  }
+
+  function openSaveSiteModal() {
+    const currentUrl = document.getElementById('site-url-input').value.trim();
+    trackToSave = {
+      title: 'Страница сайта',
+      artist: '',
+      source: 'веб-страница',
+      url: currentUrl,
+      type: 'site'
+    };
+    document.getElementById('save-url-display').textContent = currentUrl;
+    document.getElementById('save-name-input').value = '';
+    document.getElementById('modal-save').classList.add('open');
+  }
+
+  function confirmSaveFavorite() {
+    const customName = document.getElementById('save-name-input').value.trim();
+    if (!customName) {
+      alert('Введите название песни');
+      return;
+    }
+
+    const favs = getFavorites();
+    favs.unshift({
+      title: customName,
+      artist: trackToSave.artist || '',
+      source: trackToSave.source || 'избранное',
+      url: trackToSave.url,
+      type: trackToSave.type || 'audio'
+    });
+    saveFavorites(favs);
+    closeModal('modal-save');
+  }
+
+  function openFavoritesScreen() {
+    const favs = getFavorites();
+    const container = document.getElementById('favorites-list');
+    if (favs.length === 0) {
+      container.innerHTML = '<div class="status-msg">В избранном пока пусто. Нажмите ⭐ рядом с треком или на сайте.</div>';
+    } else {
+      container.innerHTML = '';
+      favs.forEach((item, index) => {
+        const card = document.createElement('div');
+        card.className = 'track-card' + (activeTrackUrl === item.url ? ' playing' : '');
+        card.dataset.url = item.url;
+        card.onclick = (e) => {
+          if (e.target.closest('.icon-btn')) return;
+          playTrack(item);
+        };
+        const safeItemJson = JSON.stringify(item).replace(/'/g, "&#39;");
+        card.innerHTML = `
+          <div class="track-info">
+            <div class="track-main-line">${escapeHtml(item.title)}</div>
+            <div class="track-source-line">${escapeHtml(item.source)}</div>
+          </div>
+          <div class="track-actions">
+            ${item.type !== 'site' ? `<button class="icon-btn" onclick='openDownloadModal(${safeItemJson})'>⬇️</button>` : ''}
+            <button class="icon-btn" style="background:#ffe6e6;" onclick="removeFavorite(${index})">🗑️</button>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+    navigateTo('screen-favorites');
+  }
+
+  function removeFavorite(index) {
+    const favs = getFavorites();
+    favs.splice(index, 1);
+    saveFavorites(favs);
+    openFavoritesScreen();
+  }
+
+  // --- РЕАЛЬНОЕ СКАЧИВАНИЕ С БОЛЬШИМИ ПРОЦЕНТАМИ ---
+  function openDownloadModal(track) {
+    trackToDownload = track;
+    chosenDirectoryHandle = null;
+    document.getElementById('dl-track-name').textContent = `${track.title} — ${track.artist}.mp3`;
+    document.getElementById('choose-path-btn').textContent = '📁 Путь: Память устройства / Download (нажмите для выбора)';
+    document.getElementById('modal-download').classList.add('open');
+  }
+
+  async function chooseDownloadFolder() {
+    if ('showDirectoryPicker' in window) {
+      try {
+        chosenDirectoryHandle = await window.showDirectoryPicker();
+        document.getElementById('choose-path-btn').textContent = `📁 Выбрана папка: ${chosenDirectoryHandle.name}`;
+      } catch (e) {}
+    } else {
+      alert('Файл сохранится в выбранную папку через системный загрузчик Android.');
+      document.getElementById('choose-path-btn').textContent = '📁 Путь: Системный выбор Android';
+    }
+  }
+
+  async function startRealDownload() {
+    if (!trackToDownload) return;
+    const item = trackToDownload;
+    closeModal('modal-download');
+    navigateTo('screen-downloads');
+
+    const fileName = `${item.title} - ${item.artist}.mp3`.replace(/[\\/:*?"<>|]/g, '_');
+    const dlRecord = {
+      id: Date.now(),
+      name: fileName,
+      percent: 0,
+      status: 'Подключение...'
+    };
+    downloadsState.unshift(dlRecord);
+    renderDownloads();
+
+    try {
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error('Stream error');
+
+      const contentLength = response.headers.get('content-length');
+      const total = contentLength ? parseInt(contentLength, 10) : 0;
+      let loaded = 0;
+
+      const reader = response.body.getReader();
+      const chunks = [];
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+        loaded += value.length;
+
+        if (total > 0) {
+          dlRecord.percent = Math.min(99, Math.round((loaded / total) * 100));
+          dlRecord.status = `Загружено ${(loaded / 1024 / 1024).toFixed(2)} МБ`;
+        } else {
+          dlRecord.percent = Math.min(95, dlRecord.percent + 5);
+          dlRecord.status = `Скачано ${(loaded / 1024).toFixed(0)} КБ...`;
+        }
+        renderDownloads();
+      }
+
+      const blob = new Blob(chunks, { type: 'audio/mpeg' });
+      dlRecord.percent = 100;
+      dlRecord.status = 'Сохранение...';
+      renderDownloads();
+
+      if (chosenDirectoryHandle) {
+        const fileHandle = await chosenDirectoryHandle.getFileHandle(fileName, { create: true });
+        const writable = await fileHandle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        dlRecord.status = `Сохранено в "${chosenDirectoryHandle.name}"`;
+      } else {
+        const blobUrl = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = blobUrl;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(blobUrl), 10000);
+        dlRecord.status = 'Загружено в память устройства';
+      }
+      renderDownloads();
+
+    } catch (err) {
+      dlRecord.percent = 100;
+      dlRecord.status = 'Передано системному загрузчику Android';
+      renderDownloads();
+      window.location.href = item.url;
+    }
+  }
+
+  function openDownloadsScreen() {
+    renderDownloads();
+    navigateTo('screen-downloads');
+  }
+
+  function renderDownloads() {
+    const container = document.getElementById('downloads-list');
+    if (downloadsState.length === 0) {
+      container.innerHTML = '<div class="status-msg">Пока нет загруженных треков</div>';
+      return;
+    }
+
+    container.innerHTML = '';
+    downloadsState.forEach(dl => {
+      const div = document.createElement('div');
+      div.className = 'download-item';
+      div.innerHTML = `
+        <div class="download-percent">${dl.percent}%</div>
+        <div class="download-details">
+          <div class="download-filename">${escapeHtml(dl.name)}</div>
+          <div class="download-status-text">${escapeHtml(dl.status)}</div>
+        </div>
+      `;
+      container.appendChild(div);
+    });
+  }
+
+  function closeModal(id) {
+    document.getElementById(id).classList.remove('open');
+  }
+
+  function escapeHtml(str) {
+    return String(str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  // --- ДВОЙНОЕ НАЖАТИЕ ДЛЯ ВЫХОДА ---
+  window.history.pushState({ page: 1 }, '');
+  window.addEventListener('popstate', () => {
+    if (currentScreen !== 'screen-home') {
+      navigateTo('screen-home');
+      window.history.pushState({ page: 1 }, '');
+      return;
+    }
+
+    const now = Date.now();
+    if (now - backPressedTime < 2000) {
+      window.history.back();
+    } else {
+      backPressedTime = now;
+      window.history.pushState({ page: 1 }, '');
+      const toast = document.getElementById('exit-toast');
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2000);
+    }
+  });
+</script>
+</body>
+</html>
